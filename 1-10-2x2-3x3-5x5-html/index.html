@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Каталог головоломок Kurgan: кубики Рубика, Час пик и пятнашки." />
+    <title>Kurgan — каталог головоломок</title>
+    <link rel="stylesheet" href="styles/main.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"
+        }
+      }
+    </script>
+    <script type="module" src="scripts/app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="./" aria-label="Kurgan — на главную">
+        <svg class="brand-cube" viewBox="0 0 36 36" aria-hidden="true">
+          <path d="M18 3 25 6.5 18 10.5 11 6.5z" fill="#fffdf2" stroke="#173923" stroke-width=".6" />
+          <path d="m25 6.5 7 3.5-7 4-7-3.5z" fill="#ffd43b" stroke="#173923" stroke-width=".6" />
+          <path d="m18 10.5 7 3.5-7 4-7-4z" fill="#e64545" stroke="#173923" stroke-width=".6" />
+          <path d="m11 6.5 7 4-7 4-7-4z" fill="#4385d1" stroke="#173923" stroke-width=".6" />
+          <path d="M4 10 11 14 11 21.5 4 17.5z" fill="#20aa54" stroke="#173923" stroke-width=".6" />
+          <path d="M11 14 18 18 18 25.5 11 21.5z" fill="#f28b32" stroke="#173923" stroke-width=".6" />
+          <path d="M11 21.5 18 25.5 18 33 11 29z" fill="#ffd43b" stroke="#173923" stroke-width=".6" />
+          <path d="M4 17.5 11 21.5 11 29 4 25z" fill="#36a875" stroke="#173923" stroke-width=".6" />
+          <path d="M18 18 25 14 25 21.5 18 25.5z" fill="#4385d1" stroke="#173923" stroke-width=".6" />
+          <path d="M25 14 32 10 32 17.5 25 21.5z" fill="#e64545" stroke="#173923" stroke-width=".6" />
+          <path d="M25 21.5 32 17.5 32 25 25 29z" fill="#f28b32" stroke="#173923" stroke-width=".6" />
+          <path d="M18 25.5 25 21.5 25 29 18 33z" fill="#20aa54" stroke="#173923" stroke-width=".6" />
+          <path d="M4 10 18 18l14-8M4 10v15l14 8 14-8V10M18 18v15" fill="none" stroke="#173923" stroke-width="1.1" stroke-linejoin="round" />
+        </svg>
+        <span>Kurgan</span>
+      </a>
+    </header>
+
+    <main class="page-content">
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow">Изучай · собирай · исследуй</p>
+        <h1 id="page-title">Мир головоломок</h1>
+      </section>
+
+      <section class="catalog" id="catalog" aria-labelledby="catalog-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Коллекция</p>
+          <h2 id="catalog-title">Каталог головоломок</h2>
+          </div>
+          <span class="item-count" id="item-count" aria-live="polite"></span>
+        </div>
+        <div class="puzzle-grid" id="puzzle-list"></div>
+      </section>
+      <section class="puzzle-detail" id="puzzle-detail" aria-labelledby="detail-title" hidden>
+        <a class="back-link" href="#catalog">← Назад в каталог</a>
+        <div class="detail-heading">
+          <div>
+            <p class="eyebrow" id="detail-size"></p>
+            <h2 id="detail-title"></h2>
+          </div>
+          <div class="detail-actions">
+            <div class="session-stats" aria-label="Статистика сборки">
+              <span>Ходы <strong id="move-count">0</strong></span>
+              <span>Время <strong id="timer-display">00:00.0</strong></span>
+              <span>Рекорд <strong id="best-display">--:--.-</strong></span>
+            </div>
+            <button class="reset-button" id="shuffle-cube" type="button">Перемешать</button>
+            <button class="reset-button" id="undo-cube" type="button" disabled>Отменить</button>
+            <button class="reset-button" id="solve-cube" type="button" disabled>Собрать</button>
+            <button class="reset-button" id="reset-cube" type="button">Сбросить</button>
+            <button class="icon-button" id="sound-cube" type="button" aria-label="Выключить звук" title="Звук">🔊</button>
+            <button class="icon-button" id="help-cube" type="button" aria-label="Управление" title="Управление">?</button>
+          </div>
+        </div>
+        <div class="cube-workspace">
+          <div class="cube-net" id="cube-net" aria-label="Объёмный кубик. Свайпай по наклейкам, чтобы повернуть слой, или потяни за промежуток, чтобы изменить вид."></div>
+          <div class="cube-guide">
+            <p class="eyebrow">Управление</p>
+            <h3>Управляй кубиком</h3>
+            <p>Проведи по наклейке — направление жеста выберет слой. Потяни за фон, чтобы вращать кубик.</p>
+            <p>Колёсико мыши или щипок двумя пальцами меняет масштаб. Клавиши U, D, L, R, F, B поворачивают грани; Shift меняет направление, Z отменяет ход.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="win-overlay" id="win-overlay" role="status" aria-live="polite" hidden>
+      <div class="win-card">
+        <span class="win-sparkle" aria-hidden="true">✦</span>
+        <p class="eyebrow">Отличная работа!</p>
+        <h2>Кубик собран</h2>
+        <p class="win-result"><strong id="solved-moves">0</strong> <span id="move-word">ходов</span></p>
+        <p class="win-caption">Время: <strong id="solved-time">00:00.0</strong></p>
+        <p class="record-badge" id="new-record" hidden>Новый рекорд!</p>
+        <div class="win-actions">
+          <button class="turn-button" id="play-again" type="button">Перемешать снова</button>
+          <button class="reset-button" id="close-win" type="button">Закрыть</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="help-overlay" id="help-overlay" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+      <div class="help-card">
+        <button class="help-close" id="close-help" type="button" aria-label="Закрыть">×</button>
+        <p class="eyebrow">Управление</p>
+        <h2 id="help-title">Как играть</h2>
+        <ul>
+          <li><strong>Поворот слоя:</strong> потяни по наклейке в нужном направлении. Слой выбирается по движению свайпа.</li>
+          <li><strong>Вращение кубика:</strong> потяни за свободное место вокруг него.</li>
+          <li><strong>Приближение:</strong> прокрути колёсико мыши или сведи/разведи два пальца.</li>
+          <li><strong>Клавиши:</strong> U, D, L, R, F, B поворачивают грани; Shift меняет направление, Z отменяет последний ход.</li>
+          <li><strong>Кнопки:</strong> «Перемешать», «Отменить», «Собрать» (анимация обратных ходов) и «Сбросить».</li>
+        </ul>
+      </div>
+    </div>
+
+  </body>
+</html>

@@ -1,0 +1,2220 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kurgan — Час пик и пятнашки</title>
+    <!-- Tailwind CSS для адаптивного интерфейса -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 для 3D-графики -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: radial-gradient(circle at 50% 42%, #1d253b 0%, #0d1220 55%, #05070e 100%);
+            color: #f8fafc;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            cursor: grab;
+        }
+
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+
+        /* Эффект матового стекла (glassmorphism) */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.65);
+        }
+
+        /* Кнопки управления */
+        .ctrl-btn {
+            transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        }
+        .ctrl-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        }
+        .ctrl-btn:active:not(:disabled) {
+            transform: translateY(0px) scale(0.96);
+        }
+        .ctrl-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        /* Переключатель режимов */
+        .mode-tab {
+            transition: all 0.2s ease;
+            white-space: nowrap;
+        }
+        .mode-tab.active {
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.45);
+        }
+
+        .sub-tab {
+            transition: all 0.2s ease;
+        }
+        .sub-tab.active {
+            background: rgba(59, 130, 246, 0.9);
+            color: #ffffff;
+        }
+
+        /* Скрываем полосу прокрутки у мобильной панели вкладок */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.9) translateY(14px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .modal-pop {
+            animation: popIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Поддерживаем фиолетовое оформление основного сайта Kurgan. */
+        body {
+            background: radial-gradient(circle at 50% 42%, #291642 0%, #110b1d 55%, #080610 100%);
+        }
+        .glass-panel {
+            background: rgba(21, 13, 34, 0.82);
+            border-color: rgba(196, 163, 255, 0.23);
+        }
+        .mode-tab.active {
+            background: linear-gradient(135deg, #a878ea, #7042b3);
+            box-shadow: 0 4px 14px rgba(127, 76, 190, 0.42);
+        }
+        .sub-tab.active { background: rgba(123, 75, 184, 0.92); }
+        .ctrl-btn.bg-gradient-to-b.from-blue-500,
+        .ctrl-btn.bg-blue-500 {
+            background: linear-gradient(180deg, #ad83ee, #7950bd);
+            color: #160d24;
+        }
+        .ctrl-btn.bg-gradient-to-b.from-blue-500:hover:not(:disabled),
+        .ctrl-btn.bg-blue-500:hover:not(:disabled) {
+            background: linear-gradient(180deg, #c5a6fb, #9268d1);
+        }
+        .ctrl-btn[class~="from-emerald-500"][class~="to-emerald-600"],
+        .ctrl-btn[class~="from-emerald-500"][class~="to-teal-500"] {
+            background: linear-gradient(135deg, #ad83ee, #7950bd);
+            color: #160d24;
+        }
+        .ctrl-btn[class~="from-emerald-500"][class~="to-emerald-600"]:hover:not(:disabled),
+        .ctrl-btn[class~="from-emerald-500"][class~="to-teal-500"]:hover:not(:disabled) {
+            background: linear-gradient(135deg, #c5a6fb, #9268d1);
+        }
+        .catalog-shortcut {
+            color: #d1b5ff;
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+        .catalog-shortcut:hover { color: #f2eaff; }
+        .text-emerald-300, .text-emerald-400 { color: #c4a3ff !important; }
+        [class~="bg-emerald-500/20"] { background-color: rgba(142, 88, 216, 0.2) !important; }
+        [class~="border-emerald-400/30"], [class~="border-emerald-400/40"] {
+            border-color: rgba(196, 163, 255, 0.35) !important;
+        }
+    </style>
+</head>
+<body>
+    <!-- Контейнер 3D-сцены -->
+    <div id="canvas-container"></div>
+
+    <!-- Верхняя панель HUD -->
+    <header class="fixed top-0 left-0 right-0 z-10 pointer-events-none p-2.5 sm:p-4 flex flex-wrap items-center justify-between gap-2">
+        <!-- Логотип и статус -->
+        <div class="glass-panel pointer-events-auto rounded-2xl px-3 py-1.5 sm:px-3.5 sm:py-2 flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 via-blue-500 to-rose-500 p-[2px] shadow-md flex-shrink-0">
+                <div class="w-full h-full bg-slate-950 rounded-[6px] grid grid-cols-2 gap-[2px] p-[3px]">
+                    <span class="bg-red-500 rounded-[1px]"></span>
+                    <span class="bg-amber-400 rounded-[1px]"></span>
+                    <span class="bg-emerald-500 rounded-[1px]"></span>
+                    <span class="bg-blue-500 rounded-[1px]"></span>
+                </div>
+            </div>
+            <div>
+                <h1 class="text-xs sm:text-base font-bold tracking-tight text-white leading-tight">Kurgan</h1>
+                <p id="status-badge" class="text-[10px] sm:text-[11px] font-medium text-emerald-400 leading-tight">Собран</p>
+            </div>
+            <a class="catalog-shortcut" href="../index.html">← Каталог</a>
+        </div>
+
+        <!-- Навигация по 5 режимам -->
+        <nav class="glass-panel pointer-events-auto rounded-2xl p-1 flex items-center gap-1 order-3 lg:order-2 w-full lg:w-auto overflow-x-auto no-scrollbar justify-start sm:justify-center">
+            <button data-mode="cube2" class="mode-tab px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white">
+                Куб 2×2
+            </button>
+            <button data-mode="cube3" class="mode-tab active px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white">
+                Куб 3×3
+            </button>
+            <button data-mode="cube5" class="mode-tab px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white">
+                Куб 5×5
+            </button>
+            <div class="w-px h-5 bg-white/10 mx-0.5 flex-shrink-0"></div>
+            <button data-mode="rushhour" class="mode-tab px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white">
+                🚗 Час пик
+            </button>
+            <button data-mode="puzzle15" class="mode-tab px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white">
+                🔢 Пятнашки
+            </button>
+        </nav>
+
+        <!-- Статистика: время, рекорд, ходы -->
+        <div class="glass-panel pointer-events-auto rounded-2xl px-3 py-1.5 sm:px-3.5 sm:py-2 flex items-center gap-2.5 sm:gap-4 order-2 lg:order-3">
+            <div class="flex flex-col items-end">
+                <span class="text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Время</span>
+                <span id="timer-display" class="text-xs sm:text-base font-mono font-bold text-white tabular-nums">00:00.0</span>
+            </div>
+            <div class="w-px h-6 sm:h-7 bg-white/10"></div>
+            <div class="flex flex-col items-end">
+                <span class="text-[9px] sm:text-[10px] uppercase tracking-wider text-amber-400/90 font-semibold">Рекорд</span>
+                <span id="best-display" class="text-xs sm:text-base font-mono font-bold text-amber-300 tabular-nums">--:--.-</span>
+            </div>
+            <div class="w-px h-6 sm:h-7 bg-white/10"></div>
+            <div class="flex flex-col items-end">
+                <span class="text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Ходы</span>
+                <span id="moves-display" class="text-xs sm:text-base font-mono font-bold text-sky-400 tabular-nums">0</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Модальное окно победы -->
+    <div id="victory-banner" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
+        <div class="glass-panel modal-pop rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center border border-emerald-400/30 shadow-2xl">
+            <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-3xl">
+                🏆
+            </div>
+            <div id="new-record-badge" class="hidden inline-flex items-center gap-1.5 px-3 py-1 mb-2 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold">
+                ✨ Новый рекорд!
+            </div>
+            <h2 id="victory-title" class="text-2xl sm:text-3xl font-extrabold text-white mb-1">Победа!</h2>
+            <p id="victory-subtitle" class="text-slate-300 text-sm mb-5">Головоломка успешно собрана.</p>
+            
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                <div class="bg-slate-900/75 rounded-xl p-3 border border-white/5">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 mb-0.5">Время</div>
+                    <div id="victory-time" class="text-lg font-mono font-bold text-emerald-400">00:00.0</div>
+                </div>
+                <div class="bg-slate-900/75 rounded-xl p-3 border border-white/5">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 mb-0.5">Ходы</div>
+                    <div id="victory-moves" class="text-lg font-mono font-bold text-sky-400">0</div>
+                </div>
+            </div>
+
+            <div class="flex gap-3">
+                <button id="victory-action-btn" class="ctrl-btn flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-bold text-sm">
+                    Сыграть ещё
+                </button>
+                <button id="victory-close-btn" class="ctrl-btn py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm">
+                    Закрыть
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно справки (?) -->
+    <div id="help-modal" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
+        <div class="glass-panel modal-pop rounded-3xl p-5 sm:p-6 max-w-lg w-full border border-white/15 shadow-2xl max-h-[85vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center text-sm font-extrabold">?</span>
+                    Управление головоломками
+                </h2>
+                <button id="help-close-btn" class="w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+                    ✕
+                </button>
+            </div>
+            <div class="space-y-4 text-xs sm:text-sm text-slate-300">
+                <div class="p-3 rounded-xl bg-slate-900/60 border border-white/5">
+                    <div class="font-bold text-white mb-1">🌐 Камера (во всех режимах)</div>
+                    Тяните пустой фон вокруг головоломки, чтобы свободно вращать камеру. Колёсико мыши или щипок двумя пальцами приближает и отдаляет сцену.
+                </div>
+                <div class="p-3 rounded-xl bg-slate-900/60 border border-white/5">
+                    <div class="font-bold text-emerald-400 mb-1">🧊 Кубики Рубика (2×2, 3×3, 5×5)</div>
+                    Потяните любую наклейку в нужном направлении, чтобы повернуть слой (включая средние слои). Клавиатура: <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-[11px] text-white">U D L R F B</kbd> (+ <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-[11px] text-white">Shift</kbd> для обратного поворота), <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-[11px] text-white">Z</kbd> — отмена.
+                </div>
+                <div class="p-3 rounded-xl bg-slate-900/60 border border-white/5">
+                    <div class="font-bold text-rose-400 mb-1">🚗 Час пик (Rush Hour 3D)</div>
+                    Перетаскивайте машинки вдоль их оси, чтобы расчистить путь и вывести <strong>красную машину</strong> через правый выезд. Нажмите <strong>«Подсказка»</strong>, чтобы встроенный BFS-алгоритм выполнил оптимальный следующий ход.
+                </div>
+                <div class="p-3 rounded-xl bg-slate-900/60 border border-white/5">
+                    <div class="font-bold text-sky-400 mb-1">🔢 Пятнашки (3×3 и 4×4)</div>
+                    Нажимайте на любую плитку в одной строке или столбце с пустым местом (можно сдвигать сразу несколько плиток!), перетаскивайте плитки или используйте <strong>стрелки / WASD</strong>.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Нижняя панель управления -->
+    <footer class="fixed bottom-0 left-0 right-0 z-10 pointer-events-none p-3 sm:p-5 flex flex-col items-center gap-2">
+        <div class="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
+            
+            <!-- Кнопки для Кубика Рубика -->
+            <div id="controls-cube" class="flex flex-wrap items-center justify-center gap-2">
+                <button id="cube-btn-scramble" class="ctrl-btn px-3.5 py-2.5 rounded-xl bg-gradient-to-b from-blue-500 to-blue-600 text-white font-semibold text-xs sm:text-sm flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    Перемешать
+                </button>
+                <button id="cube-btn-undo" class="ctrl-btn px-3.5 py-2.5 rounded-xl glass-panel text-slate-100 hover:bg-slate-800/80 font-semibold text-xs sm:text-sm flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                    Отменить
+                </button>
+                <button id="cube-btn-solve" class="ctrl-btn px-3.5 py-2.5 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                    Собрать
+                </button>
+                <button id="cube-btn-reset" class="ctrl-btn px-3.5 py-2.5 rounded-xl glass-panel text-rose-300 hover:bg-rose-950/40 font-semibold text-xs sm:text-sm">
+                    Сбросить
+                </button>
+            </div>
+
+            <!-- Кнопки для Час пик -->
+            <div id="controls-rushhour" class="hidden flex-wrap items-center justify-center gap-2">
+                <div class="glass-panel rounded-xl p-1 flex items-center gap-1">
+                    <button id="rh-btn-prev" class="ctrl-btn w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-white font-bold text-xs flex items-center justify-center">◀</button>
+                    <div class="px-2.5 text-center min-w-[122px]">
+                        <div id="rh-level-label" class="text-xs sm:text-sm font-bold text-white leading-tight">Ур. 1/10</div>
+                        <div id="rh-level-diff" class="text-[10px] font-semibold text-emerald-400 leading-tight">Лёгкий</div>
+                    </div>
+                    <button id="rh-btn-next" class="ctrl-btn w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-white font-bold text-xs flex items-center justify-center">▶</button>
+                </div>
+                <button id="rh-btn-undo" class="ctrl-btn px-3.5 py-2.5 rounded-xl glass-panel text-slate-100 hover:bg-slate-800/80 font-semibold text-xs sm:text-sm">
+                    Отменить
+                </button>
+                <button id="rh-btn-hint" class="ctrl-btn px-3.5 py-2.5 rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1">
+                    💡 Подсказка
+                </button>
+                <button id="rh-btn-reset" class="ctrl-btn px-3.5 py-2.5 rounded-xl glass-panel text-rose-300 hover:bg-rose-950/40 font-semibold text-xs sm:text-sm">
+                    Сбросить
+                </button>
+            </div>
+
+            <!-- Кнопки для Пятнашек -->
+            <div id="controls-puzzle15" class="hidden flex-wrap items-center justify-center gap-2">
+                <div class="glass-panel rounded-xl p-1 flex items-center gap-1">
+                    <button data-p15="3" class="sub-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:text-white">3×3</button>
+                    <button data-p15="4" class="sub-tab active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:text-white">4×4</button>
+                </div>
+                <button id="p15-btn-scramble" class="ctrl-btn px-3.5 py-2.5 rounded-xl bg-gradient-to-b from-blue-500 to-blue-600 text-white font-semibold text-xs sm:text-sm">
+                    Перемешать
+                </button>
+                <button id="p15-btn-undo" class="ctrl-btn px-3.5 py-2.5 rounded-xl glass-panel text-slate-100 hover:bg-slate-800/80 font-semibold text-xs sm:text-sm">
+                    Отменить
+                </button>
+                <button id="p15-btn-reset" class="ctrl-btn px-3.5 py-2.5 rounded-xl glass-panel text-rose-300 hover:bg-rose-950/40 font-semibold text-xs sm:text-sm">
+                    Сбросить
+                </button>
+            </div>
+
+            <!-- Общие кнопки: звук и справка -->
+            <div class="flex items-center gap-2">
+                <button id="btn-sound" title="Звук" class="ctrl-btn p-2.5 rounded-xl glass-panel text-slate-200 hover:text-white hover:bg-slate-800/80 flex items-center justify-center">
+                    <svg id="icon-sound-on" class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+                    <svg id="icon-sound-off" class="w-4 h-4 sm:w-5 sm:h-5 hidden text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
+                </button>
+                <button id="btn-help" title="Управление" class="ctrl-btn w-9 h-9 sm:w-10 sm:h-10 rounded-xl glass-panel text-blue-300 hover:text-white hover:bg-slate-800/80 font-extrabold text-sm flex items-center justify-center">
+                    ?
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // =========================================================================
+            // 1. ОБЩИЙ ЗВУКОВОЙ ДВИЖОК (WEB AUDIO API)
+            // =========================================================================
+            let soundEnabled = true;
+            let audioCtx = null;
+
+            function ensureAudio() {
+                if (!soundEnabled) return null;
+                try {
+                    if (!audioCtx) {
+                        const AC = window.AudioContext || window.webkitAudioContext;
+                        if (!AC) return null;
+                        audioCtx = new AC();
+                    }
+                    if (audioCtx.state === 'suspended') audioCtx.resume();
+                    return audioCtx;
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            // Мягкий механический щелчок для кубиков
+            function playCubeClick(pitch = 1.0) {
+                const ctx = ensureAudio();
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                const filter = ctx.createBiquadFilter();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(195 * pitch, now);
+                osc.frequency.exponentialRampToValueAtTime(55, now + 0.045);
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(950, now);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.055);
+            }
+
+            // Пластиковый стук плитки для пятнашек
+            function playTileClick() {
+                const ctx = ensureAudio();
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(420, now);
+                osc.frequency.exponentialRampToValueAtTime(140, now + 0.04);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.05);
+            }
+
+            // Глухой мягкий сдвиг для машинок
+            function playCarSlide() {
+                const ctx = ensureAudio();
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                const filter = ctx.createBiquadFilter();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(110, now);
+                osc.frequency.exponentialRampToValueAtTime(65, now + 0.08);
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(320, now);
+                gain.gain.setValueAtTime(0.11, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.095);
+            }
+
+            // Победный аккорд
+            function playVictoryChord() {
+                const ctx = ensureAudio();
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
+                notes.forEach((freq, idx) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+                    gain.gain.setValueAtTime(0.001, now + idx * 0.07);
+                    gain.gain.linearRampToValueAtTime(0.12, now + idx * 0.07 + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.55);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now + idx * 0.07);
+                    osc.stop(now + idx * 0.07 + 0.6);
+                });
+            }
+
+            // =========================================================================
+            // 2. ОБЩЕЕ СОСТОЯНИЕ, HUD, ТАЙМЕР И РЕКОРДЫ
+            // =========================================================================
+            let scene, camera, renderer;
+            const requestedMode = new URLSearchParams(window.location.search).get('mode');
+            let activeMode = ['cube2', 'cube3', 'cube5', 'rushhour', 'puzzle15'].includes(requestedMode)
+                ? requestedMode
+                : 'cube3';
+
+            // Группы сцен для каждого типа головоломки
+            let cubeRoot, rhRoot, p15Root;
+
+            // Камера
+            const camState = {
+                radius: 7.4,
+                targetRadius: 7.4,
+                minRadius: 4.4,
+                maxRadius: 13.5,
+                theta: Math.PI / 4,
+                phi: Math.PI / 3.1,
+                targetTheta: Math.PI / 4,
+                targetPhi: Math.PI / 3.1
+            };
+
+            // Таймер и ходы
+            let timerRunning = false;
+            let timerStart = 0;
+            let elapsedMs = 0;
+            let currentMoves = 0;
+
+            // Указатели (мышь и мультитач)
+            const raycaster = new THREE.Raycaster();
+            const pointerNDC = new THREE.Vector2();
+            const activePointers = new Map();
+            let pinchStartDist = 0;
+            let pinchStartRadius = 7.4;
+
+            let dragState = {
+                mode: 'NONE', // 'NONE' | 'ORBIT' | 'CUBE' | 'CAR' | 'TILE'
+                pointerId: null,
+                startX: 0,
+                startY: 0,
+                lastX: 0,
+                lastY: 0,
+                data: null
+            };
+
+            // Элементы интерфейса
+            const ui = {
+                container: document.getElementById('canvas-container'),
+                timer: document.getElementById('timer-display'),
+                best: document.getElementById('best-display'),
+                moves: document.getElementById('moves-display'),
+                status: document.getElementById('status-badge'),
+                modeTabs: document.querySelectorAll('.mode-tab'),
+                controlsCube: document.getElementById('controls-cube'),
+                controlsRH: document.getElementById('controls-rushhour'),
+                controlsP15: document.getElementById('controls-puzzle15'),
+                // Cube
+                cubeScramble: document.getElementById('cube-btn-scramble'),
+                cubeUndo: document.getElementById('cube-btn-undo'),
+                cubeSolve: document.getElementById('cube-btn-solve'),
+                cubeReset: document.getElementById('cube-btn-reset'),
+                // Rush Hour
+                rhPrev: document.getElementById('rh-btn-prev'),
+                rhNext: document.getElementById('rh-btn-next'),
+                rhLevelLabel: document.getElementById('rh-level-label'),
+                rhLevelDiff: document.getElementById('rh-level-diff'),
+                rhUndo: document.getElementById('rh-btn-undo'),
+                rhHint: document.getElementById('rh-btn-hint'),
+                rhReset: document.getElementById('rh-btn-reset'),
+                // Puzzle 15
+                p15Tabs: document.querySelectorAll('[data-p15]'),
+                p15Scramble: document.getElementById('p15-btn-scramble'),
+                p15Undo: document.getElementById('p15-btn-undo'),
+                p15Reset: document.getElementById('p15-btn-reset'),
+                // Utility & Modals
+                btnSound: document.getElementById('btn-sound'),
+                iconSoundOn: document.getElementById('icon-sound-on'),
+                iconSoundOff: document.getElementById('icon-sound-off'),
+                btnHelp: document.getElementById('btn-help'),
+                helpModal: document.getElementById('help-modal'),
+                helpClose: document.getElementById('help-close-btn'),
+                victoryBanner: document.getElementById('victory-banner'),
+                victoryTitle: document.getElementById('victory-title'),
+                victorySubtitle: document.getElementById('victory-subtitle'),
+                victoryTime: document.getElementById('victory-time'),
+                victoryMoves: document.getElementById('victory-moves'),
+                newRecordBadge: document.getElementById('new-record-badge'),
+                victoryAction: document.getElementById('victory-action-btn'),
+                victoryClose: document.getElementById('victory-close-btn')
+            };
+
+            function formatTime(ms) {
+                const totalTenths = Math.floor(ms / 100);
+                const tenths = totalTenths % 10;
+                const totalSeconds = Math.floor(totalTenths / 10);
+                const seconds = totalSeconds % 60;
+                const minutes = Math.floor(totalSeconds / 60);
+                return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${tenths}`;
+            }
+
+            function startTimer() {
+                if (!timerRunning) {
+                    timerRunning = true;
+                    timerStart = performance.now() - elapsedMs;
+                }
+            }
+
+            function stopTimer() {
+                if (timerRunning) {
+                    elapsedMs = performance.now() - timerStart;
+                    timerRunning = false;
+                }
+            }
+
+            function resetTimerAndMoves() {
+                timerRunning = false;
+                elapsedMs = 0;
+                currentMoves = 0;
+                ui.timer.textContent = '00:00.0';
+                ui.moves.textContent = '0';
+            }
+
+            function setMoves(n) {
+                currentMoves = n;
+                ui.moves.textContent = String(n);
+            }
+
+            function setStatus(text, colorClass) {
+                ui.status.textContent = text;
+                ui.status.className = `text-[10px] sm:text-[11px] font-medium leading-tight ${colorClass}`;
+            }
+
+            function getCurrentRecordKey() {
+                if (activeMode.startsWith('cube')) return `p3d_best_${activeMode}`;
+                if (activeMode === 'rushhour') return `p3d_best_rh_lvl_${rhState.levelIdx}`;
+                if (activeMode === 'puzzle15') return `p3d_best_p15_${p15State.size}x${p15State.size}`;
+                return 'p3d_best_default';
+            }
+
+            function loadRecord(key) {
+                try {
+                    const val = localStorage.getItem(key);
+                    return val ? parseFloat(val) : null;
+                } catch (e) { return null; }
+            }
+
+            function saveRecord(key, ms) {
+                try { localStorage.setItem(key, String(ms)); } catch (e) {}
+            }
+
+            function updateBestDisplay() {
+                const best = loadRecord(getCurrentRecordKey());
+                ui.best.textContent = best !== null ? formatTime(best) : '--:--.-';
+            }
+
+            function showVictory(title, subtitle, actionLabel) {
+                stopTimer();
+                playVictoryChord();
+
+                const key = getCurrentRecordKey();
+                const prevBest = loadRecord(key);
+                const isNewRecord = prevBest === null || elapsedMs < prevBest;
+                if (isNewRecord && elapsedMs > 0) {
+                    saveRecord(key, elapsedMs);
+                    updateBestDisplay();
+                }
+
+                ui.newRecordBadge.classList.toggle('hidden', !isNewRecord);
+                ui.victoryTitle.textContent = title;
+                ui.victorySubtitle.textContent = subtitle;
+                ui.victoryTime.textContent = formatTime(elapsedMs);
+                ui.victoryMoves.textContent = String(currentMoves);
+                ui.victoryAction.textContent = actionLabel;
+                ui.victoryBanner.classList.remove('hidden');
+                ui.victoryBanner.classList.add('flex');
+            }
+
+            function hideVictory() {
+                ui.victoryBanner.classList.add('hidden');
+                ui.victoryBanner.classList.remove('flex');
+            }
+
+            // =========================================================================
+            // 3. МОДУЛЬ 1: КУБИКИ РУБИКА (2×2, 3×3, 5×5)
+            // =========================================================================
+            const CUBE_COLORS = {
+                U: { hex: 0xffffff, id: 'W' },
+                D: { hex: 0xffd500, id: 'Y' },
+                F: { hex: 0x009e60, id: 'G' },
+                B: { hex: 0x0051ba, id: 'B' },
+                R: { hex: 0xc41e3a, id: 'R' },
+                L: { hex: 0xff5800, id: 'O' }
+            };
+
+            const CUBE_CFG = {
+                2: { scrambleMoves: 12, scrambleSpeed: 95,  cameraRadius: 5.4,  minRadius: 3.4, maxRadius: 10.0 },
+                3: { scrambleMoves: 20, scrambleSpeed: 80,  cameraRadius: 7.4,  minRadius: 4.4, maxRadius: 13.5 },
+                5: { scrambleMoves: 45, scrambleSpeed: 55,  cameraRadius: 11.2, minRadius: 6.8, maxRadius: 20.0 }
+            };
+
+            const cubeState = {
+                size: 3,
+                group: null,
+                pivot: null,
+                cubies: [],
+                targets: [],
+                moveQueue: [],
+                currentMove: null,
+                history: [],
+                isScrambled: false,
+                isScrambling: false,
+                isAutoSolving: false,
+                bodyGeo: null,
+                bodyMat: null,
+                stickerGeo: null,
+                stickerMats: {}
+            };
+
+            function createRoundedRectShape(size, radius) {
+                const shape = new THREE.Shape();
+                const half = size / 2;
+                const r = radius;
+                shape.moveTo(-half + r, -half);
+                shape.lineTo(half - r, -half);
+                shape.quadraticCurveTo(half, -half, half, -half + r);
+                shape.lineTo(half, half - r);
+                shape.quadraticCurveTo(half, half, half - r, half);
+                shape.lineTo(-half + r, half);
+                shape.quadraticCurveTo(-half, half, -half, half - r);
+                shape.lineTo(-half, -half + r);
+                shape.quadraticCurveTo(-half, -half, -half + r, -half);
+                return shape;
+            }
+
+            function initCubeModule() {
+                cubeRoot = new THREE.Group();
+                scene.add(cubeRoot);
+
+                cubeState.group = new THREE.Group();
+                cubeState.pivot = new THREE.Group();
+                cubeRoot.add(cubeState.group);
+                cubeRoot.add(cubeState.pivot);
+
+                const bodyShape = createRoundedRectShape(0.83, 0.04);
+                cubeState.bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+                    depth: 0.83, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.055, bevelThickness: 0.055
+                });
+                cubeState.bodyGeo.center();
+                cubeState.bodyMat = new THREE.MeshStandardMaterial({ color: 0x10131a, roughness: 0.26, metalness: 0.14 });
+
+                const stickerShape = createRoundedRectShape(0.79, 0.11);
+                cubeState.stickerGeo = new THREE.ExtrudeGeometry(stickerShape, {
+                    depth: 0.014, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.01, bevelThickness: 0.01
+                });
+                for (const key in CUBE_COLORS) {
+                    cubeState.stickerMats[key] = new THREE.MeshStandardMaterial({
+                        color: CUBE_COLORS[key].hex, roughness: 0.16, metalness: 0.05
+                    });
+                }
+            }
+
+            function buildRubiksCube(size) {
+                cubeState.size = size;
+                while (cubeState.group.children.length > 0) cubeState.group.remove(cubeState.group.children[0]);
+                while (cubeState.pivot.children.length > 0) cubeState.pivot.remove(cubeState.pivot.children[0]);
+                cubeState.cubies = [];
+                cubeState.targets = [];
+                cubeState.moveQueue = [];
+                cubeState.currentMove = null;
+                cubeState.history = [];
+                cubeState.isScrambled = false;
+                cubeState.isScrambling = false;
+                cubeState.isAutoSolving = false;
+
+                const half = (size - 1) / 2;
+                const offset = 0.94 / 2 + 0.008;
+
+                for (let ix = 0; ix < size; ix++) {
+                    for (let iy = 0; iy < size; iy++) {
+                        for (let iz = 0; iz < size; iz++) {
+                            const x = ix - half, y = iy - half, z = iz - half;
+                            // Оптимизация: рендерим только внешнюю оболочку
+                            if (Math.abs(x) !== half && Math.abs(y) !== half && Math.abs(z) !== half) continue;
+
+                            const cubie = new THREE.Group();
+                            cubie.position.set(x, y, z);
+                            cubie.userData = { initialPos: new THREE.Vector3(x, y, z), stickers: [] };
+
+                            const bodyMesh = new THREE.Mesh(cubeState.bodyGeo, cubeState.bodyMat);
+                            bodyMesh.userData.cubie = cubie;
+                            cubie.add(bodyMesh);
+                            cubeState.targets.push(bodyMesh);
+
+                            const addSticker = (faceKey, pos, rot, norm) => {
+                                const s = new THREE.Mesh(cubeState.stickerGeo, cubeState.stickerMats[faceKey]);
+                                s.position.set(pos[0], pos[1], pos[2]);
+                                s.rotation.set(rot[0], rot[1], rot[2]);
+                                s.userData = { cubie, colorId: CUBE_COLORS[faceKey].id, localNormal: new THREE.Vector3(...norm) };
+                                cubie.add(s);
+                                cubie.userData.stickers.push(s);
+                                cubeState.targets.push(s);
+                            };
+
+                            if (y === half)  addSticker('U', [0, offset, 0], [-Math.PI / 2, 0, 0], [0, 1, 0]);
+                            if (y === -half) addSticker('D', [0, -offset, 0], [Math.PI / 2, 0, 0], [0, -1, 0]);
+                            if (z === half)  addSticker('F', [0, 0, offset], [0, 0, 0], [0, 0, 1]);
+                            if (z === -half) addSticker('B', [0, 0, -offset], [0, Math.PI, 0], [0, 0, -1]);
+                            if (x === half)  addSticker('R', [offset, 0, 0], [0, Math.PI / 2, 0], [1, 0, 0]);
+                            if (x === -half) addSticker('L', [-offset, 0, 0], [0, -Math.PI / 2, 0], [-1, 0, 0]);
+
+                            cubeState.group.add(cubie);
+                            cubeState.cubies.push(cubie);
+                        }
+                    }
+                }
+                updateCubeButtons();
+            }
+
+            function snapCubeCoord(v) {
+                const half = (cubeState.size - 1) / 2;
+                return Math.round(v - half) + half;
+            }
+
+            function snapCubie(cubie) {
+                cubie.position.set(
+                    snapCubeCoord(cubie.position.x),
+                    snapCubeCoord(cubie.position.y),
+                    snapCubeCoord(cubie.position.z)
+                );
+                const m = new THREE.Matrix4().makeRotationFromQuaternion(cubie.quaternion);
+                const e = m.elements;
+                for (let i = 0; i < 12; i++) if (i % 4 !== 3) e[i] = Math.round(e[i]);
+                cubie.quaternion.setFromRotationMatrix(m);
+            }
+
+            function enqueueCubeMove(axis, layer, dir, opts = {}) {
+                cubeState.moveQueue.push({
+                    axis, layer, dir,
+                    duration: opts.duration ?? 190,
+                    recordHistory: opts.recordHistory ?? true,
+                    isUserMove: opts.isUserMove ?? true,
+                    playSound: opts.playSound ?? true,
+                    onComplete: opts.onComplete || null
+                });
+            }
+
+            function updateCubeAnimation(now) {
+                if (!cubeState.currentMove) {
+                    if (cubeState.moveQueue.length === 0) return;
+                    const move = cubeState.moveQueue.shift();
+                    const affected = cubeState.cubies.filter(c => Math.abs(c.position[move.axis] - move.layer) < 0.1);
+                    cubeState.pivot.position.set(0, 0, 0);
+                    cubeState.pivot.rotation.set(0, 0, 0);
+                    cubeState.pivot.updateMatrixWorld();
+                    affected.forEach(c => cubeState.pivot.attach(c));
+                    cubeState.currentMove = { ...move, cubies: affected, startTime: now, targetAngle: move.dir * (Math.PI / 2) };
+
+                    if (move.playSound) {
+                        const pitch = cubeState.size === 2 ? 1.2 : (cubeState.size === 5 ? 0.85 : 1.0);
+                        playCubeClick(pitch);
+                    }
+                    if (move.isUserMove && cubeState.isScrambled && !timerRunning) {
+                        startTimer();
+                        setStatus('Сборка...', 'text-sky-400');
+                    }
+                    return;
+                }
+
+                const m = cubeState.currentMove;
+                const t = Math.min(1, (now - m.startTime) / m.duration);
+                const eased = 1 - Math.pow(1 - t, 3);
+                cubeState.pivot.rotation[m.axis] = m.targetAngle * eased;
+
+                if (t >= 1) {
+                    cubeState.pivot.rotation[m.axis] = m.targetAngle;
+                    cubeState.pivot.updateMatrixWorld();
+                    m.cubies.forEach(c => {
+                        cubeState.group.attach(c);
+                        snapCubie(c);
+                    });
+                    cubeState.currentMove = null;
+
+                    if (m.recordHistory) cubeState.history.push({ axis: m.axis, layer: m.layer, dir: m.dir });
+                    if (m.isUserMove) {
+                        setMoves(currentMoves + 1);
+                        if (cubeState.isScrambled && checkCubeSolved()) {
+                            cubeState.isScrambled = false;
+                            setStatus('Собран!', 'text-emerald-400');
+                            showVictory('Кубик собран!', `Кубик ${cubeState.size}×${cubeState.size} успешно собран.`, 'Перемешать снова');
+                        }
+                    }
+                    if (m.onComplete) m.onComplete();
+                    updateCubeButtons();
+                }
+            }
+
+            function checkCubeSolved() {
+                const half = (cubeState.size - 1) / 2;
+                const faces = [
+                    { axis: 'x', val: half,  n: new THREE.Vector3(1, 0, 0) },
+                    { axis: 'x', val: -half, n: new THREE.Vector3(-1, 0, 0) },
+                    { axis: 'y', val: half,  n: new THREE.Vector3(0, 1, 0) },
+                    { axis: 'y', val: -half, n: new THREE.Vector3(0, -1, 0) },
+                    { axis: 'z', val: half,  n: new THREE.Vector3(0, 0, 1) },
+                    { axis: 'z', val: -half, n: new THREE.Vector3(0, 0, -1) }
+                ];
+                const tmp = new THREE.Vector3();
+                for (const f of faces) {
+                    const fCubies = cubeState.cubies.filter(c => Math.abs(c.position[f.axis] - f.val) < 0.1);
+                    let expected = null;
+                    for (const c of fCubies) {
+                        let color = null;
+                        for (const s of c.userData.stickers) {
+                            tmp.copy(s.userData.localNormal).applyQuaternion(c.quaternion);
+                            if (tmp.dot(f.n) > 0.9) { color = s.userData.colorId; break; }
+                        }
+                        if (!color) return false;
+                        if (expected === null) expected = color;
+                        else if (color !== expected) return false;
+                    }
+                }
+                return true;
+            }
+
+            function scrambleCube() {
+                if (cubeState.isScrambling || cubeState.isAutoSolving) return;
+                hideVictory();
+                cubeState.isScrambling = true;
+                cubeState.isScrambled = false;
+                resetTimerAndMoves();
+                setStatus('Перемешивание...', 'text-amber-400');
+                updateCubeButtons();
+
+                const cfg = CUBE_CFG[cubeState.size];
+                const half = (cubeState.size - 1) / 2;
+                const layers = Array.from({ length: cubeState.size }, (_, i) => i - half);
+                const axes = ['x', 'y', 'z'];
+                let lastAxis = null;
+
+                for (let i = 0; i < cfg.scrambleMoves; i++) {
+                    const avail = axes.filter(a => a !== lastAxis);
+                    const axis = avail[Math.floor(Math.random() * avail.length)];
+                    const layer = layers[Math.floor(Math.random() * layers.length)];
+                    const dir = Math.random() < 0.5 ? -1 : 1;
+                    lastAxis = axis;
+                    const isLast = i === cfg.scrambleMoves - 1;
+                    enqueueCubeMove(axis, layer, dir, {
+                        duration: cfg.scrambleSpeed,
+                        recordHistory: true,
+                        isUserMove: false,
+                        playSound: i % 2 === 0,
+                        onComplete: isLast ? () => {
+                            cubeState.isScrambling = false;
+                            cubeState.isScrambled = true;
+                            setStatus('Готов к сборке', 'text-amber-300');
+                            updateCubeButtons();
+                        } : null
+                    });
+                }
+            }
+
+            function undoCubeMove() {
+                if (cubeState.isScrambling || cubeState.isAutoSolving || cubeState.history.length === 0) return;
+                const last = cubeState.history.pop();
+                enqueueCubeMove(last.axis, last.layer, -last.dir, { duration: 165, recordHistory: false, isUserMove: false });
+                updateCubeButtons();
+            }
+
+            function autoSolveCube() {
+                if (cubeState.isScrambling || cubeState.isAutoSolving || cubeState.history.length === 0) return;
+                hideVictory();
+                stopTimer();
+                cubeState.isAutoSolving = true;
+                cubeState.isScrambled = false;
+                setStatus('Автосборка...', 'text-emerald-400');
+                updateCubeButtons();
+
+                const rev = cubeState.history.slice().reverse();
+                cubeState.history = [];
+                const speed = cubeState.size === 5 ? 60 : 95;
+                rev.forEach((m, idx) => {
+                    const isLast = idx === rev.length - 1;
+                    enqueueCubeMove(m.axis, m.layer, -m.dir, {
+                        duration: speed, recordHistory: false, isUserMove: false, playSound: idx % 2 === 0,
+                        onComplete: isLast ? () => {
+                            cubeState.isAutoSolving = false;
+                            resetTimerAndMoves();
+                            setStatus('Собран', 'text-emerald-400');
+                            updateCubeButtons();
+                        } : null
+                    });
+                });
+            }
+
+            function resetCube() {
+                hideVictory();
+                cubeState.moveQueue = [];
+                if (cubeState.currentMove) {
+                    cubeState.currentMove.cubies.forEach(c => cubeState.group.attach(c));
+                    cubeState.currentMove = null;
+                }
+                cubeState.isScrambling = false;
+                cubeState.isAutoSolving = false;
+                cubeState.isScrambled = false;
+                cubeState.history = [];
+                resetTimerAndMoves();
+                cubeState.cubies.forEach(c => {
+                    c.position.copy(c.userData.initialPos);
+                    c.quaternion.identity();
+                });
+                setStatus('Собран', 'text-emerald-400');
+                updateCubeButtons();
+            }
+
+            function updateCubeButtons() {
+                const busy = cubeState.isScrambling || cubeState.isAutoSolving;
+                ui.cubeScramble.disabled = busy;
+                ui.cubeUndo.disabled = busy || cubeState.history.length === 0;
+                ui.cubeSolve.disabled = busy || cubeState.history.length === 0;
+            }
+
+            // =========================================================================
+            // 4. МОДУЛЬ 2: ЧАС ПИК (RUSH HOUR 3D — 10 УРОВНЕЙ + BFS-РЕШАТЕЛЬ)
+            // =========================================================================
+            const RH_CAR_COLORS = [
+                0x3b82f6, 0x10b981, 0xf59e0b, 0x8b5cf6, 0x06b6d4,
+                0xf97316, 0xec4899, 0x84cc16, 0x6366f1, 0x14b8a6, 0xeab308
+            ];
+
+            // 10 проверенных, 100% решаемых уровней без пересечений (сетка 6×6, строки 0..5, столбцы 0..5)
+            // Главная красная машина всегда первая (id: 'X', строка 2, длина 2, 'h')
+            const RH_LEVELS = [
+                {
+                    diff: 'Лёгкий', color: 'text-emerald-400',
+                    cars: [
+                        { id: 'X', r: 2, c: 1, len: 2, dir: 'h' },
+                        { id: 'A', r: 0, c: 0, len: 2, dir: 'h' },
+                        { id: 'B', r: 0, c: 5, len: 3, dir: 'v' },
+                        { id: 'C', r: 1, c: 0, len: 3, dir: 'v' },
+                        { id: 'D', r: 1, c: 3, len: 3, dir: 'v' },
+                        { id: 'E', r: 4, c: 0, len: 2, dir: 'v' },
+                        { id: 'F', r: 4, c: 4, len: 2, dir: 'h' },
+                        { id: 'G', r: 5, c: 2, len: 3, dir: 'h' }
+                    ]
+                },
+                {
+                    diff: 'Лёгкий', color: 'text-emerald-400',
+                    cars: [
+                        { id: 'X', r: 2, c: 0, len: 2, dir: 'h' },
+                        { id: 'A', r: 0, c: 0, len: 2, dir: 'v' },
+                        { id: 'B', r: 0, c: 3, len: 3, dir: 'h' },
+                        { id: 'C', r: 1, c: 3, len: 2, dir: 'v' },
+                        { id: 'D', r: 2, c: 5, len: 3, dir: 'v' },
+                        { id: 'E', r: 3, c: 0, len: 3, dir: 'h' },
+                        { id: 'F', r: 4, c: 2, len: 2, dir: 'v' },
+                        { id: 'G', r: 5, c: 3, len: 2, dir: 'h' }
+                    ]
+                },
+                {
+                    diff: 'Лёгкий', color: 'text-emerald-400',
+                    cars: [
+                        { id: 'X', r: 2, c: 1, len: 2, dir: 'h' },
+                        { id: 'A', r: 0, c: 3, len: 2, dir: 'h' },
+                        { id: 'B', r: 0, c: 5, len: 2, dir: 'v' },
+                        { id: 'C', r: 1, c: 3, len: 3, dir: 'v' },
+                        { id: 'D', r: 2, c: 5, len: 3, dir: 'v' },
+                        { id: 'E', r: 3, c: 1, len: 2, dir: 'v' },
+                        { id: 'F', r: 3, c: 2, len: 2, dir: 'v' },
+                        { id: 'G', r: 5, c: 2, len: 3, dir: 'h' }
+                    ]
+                },
+                {
+                    diff: 'Средний', color: 'text-amber-400',
+                    cars: [
+                        { id: 'X', r: 2, c: 1, len: 2, dir: 'h' },
+                        { id: 'A', r: 0, c: 0, len: 3, dir: 'v' },
+                        { id: 'B', r: 0, c: 3, len: 3, dir: 'v' },
+                        { id: 'C', r: 0, c: 5, len: 3, dir: 'v' },
+                        { id: 'D', r: 3, c: 0, len: 2, dir: 'h' },
+                        { id: 'E', r: 3, c: 2, len: 2, dir: 'v' },
+                        { id: 'F', r: 3, c: 3, len: 3, dir: 'h' },
+                        { id: 'G', r: 5, c: 2, len: 3, dir: 'h' }
+                    ]
+                },
+                {
+                    diff: 'Средний', color: 'text-amber-400',
+                    cars: [
+                        { id: 'X', r: 2, c: 1, len: 2, dir: 'h' },
+                        { id: 'A', r: 0, c: 0, len: 2, dir: 'h' },
+                        { id: 'B', r: 0, c: 3, len: 2, dir: 'v' },
+                        { id: 'C', r: 1, c: 0, len: 2, dir: 'v' },
+                        { id: 'D', r: 1, c: 4, len: 3, dir: 'v' },
+                        { id: 'E', r: 1, c: 5, len: 3, dir: 'v' },
+                        { id: 'F', r: 2, c: 3, len: 2, dir: 'v' },
+                        { id: 'G', r: 3, c: 0, len: 3, dir: 'h' },
+                        { id: 'H', r: 4, c: 0, len: 2, dir: 'v' },
+                        { id: 'I', r: 4, c: 4, len: 2, dir: 'h' },
+                        { id: 'J', r: 5, c: 3, len: 3, dir: 'h' }
+                    ]
+                },
+                {
+                    diff: 'Средний', color: 'text-amber-400',
+                    cars: [
+                        { id: 'X', r: 2, c: 1, len: 2, dir: 'h' },
+                        { id: 'A', r: 0, c: 0, len: 2, dir: 'h' },
+                        { id: 'B', r: 0, c: 2, len: 2, dir: 'v' },
+                        { id: 'C', r: 0, c: 3, len: 3, dir: 'v' },
+                        { id: 'D', r: 1, c: 0, len: 2, dir: 'h' },
+                        { id: 'E', r: 1, c: 4, len: 2, dir: 'v' },
+                        { id: 'F', r: 1, c: 5, len: 3, dir: 'v' },
+                        { id: 'G', r: 3, c: 3, len: 2, dir: 'h' },
+                        { id: 'H', r: 4, c: 2, len: 2, dir: 'v' },
+                        { id: 'I', r: 4, c: 3, len: 3, dir: 'h' }
+                    ]
+                },
+                {
+                    diff: 'Средний', color: 'text-amber-400',
+                    cars: [
+                        { id: 'X', r: 2, c: 1, len: 2, dir: 'h' },
+                        { id: 'A', r: 0, c: 1, len: 2, dir: 'v' },
+                        { id: 'B', r: 0, c: 2, len: 2, dir: 'h' },
+                        { id: 'C', r: 0, c: 4, len: 2, dir: 'v' },
+                        { id: 'D', r: 1, c: 3, len: 2, dir: 'v' },
+                        { id: 'E', r: 1, c: 5, len: 2, dir: 'v' },
+                        { id: 'F', r: 3, c: 1, len: 3, dir: 'h' },
+                        { id: 'G', r: 3, c: 4, len: 2, dir: 'v' },
+                        { id: 'H', r: 4, c: 3, len: 2, dir: 'v' },
+                        { id: 'I', r: 5, c: 4, len: 2, dir: 'h' }
+                    ]
+                },
+                {
+                    diff: 'Сложный', color: 'text-rose-400',
+                    cars: [
+                        { id: 'X', r: 2, c: 0, len: 2, dir: 'h' },
+                        { id: 'A', r: 0, c: 0, len: 2, dir: 'h' },
+                        { id: 'B', r: 0, c: 2, len: 3, dir: 'v' },
+                        { id: 'C', r: 0, c: 3, len: 2, dir: 'h' },
+                        { id: 'D', r: 1, c: 3, len: 2, dir: 'v' },
+                        { id: 'E', r: 1, c: 4, len: 3, dir: 'v' },
+                        { id: 'F', r: 3, c: 0, len: 3, dir: 'h' },
+                        { id: 'G', r: 4, c: 2, len: 2, dir: 'v' },
+                        { id: 'H', r: 4, c: 3, len: 3, dir: 'h' },
+                        { id: 'I', r: 5, c: 3, len: 2, dir: 'h' }
+                    ]
+                },
+                {
+                    diff: 'Сложный', color: 'text-rose-400',
+                    cars: [
+                        { id: 'X', r: 2, c: 0, len: 2, dir: 'h' },
+                        { id: 'A', r: 0, c: 1, len: 2, dir: 'v' },
+                        { id: 'B', r: 0, c: 2, len: 2, dir: 'h' },
+                        { id: 'C', r: 0, c: 4, len: 3, dir: 'v' },
+                        { id: 'D', r: 1, c: 2, len: 2, dir: 'v' },
+                        { id: 'E', r: 1, c: 3, len: 2, dir: 'v' },
+                        { id: 'F', r: 3, c: 0, len: 2, dir: 'h' },
+                        { id: 'G', r: 3, c: 2, len: 3, dir: 'h' },
+                        { id: 'H', r: 4, c: 0, len: 2, dir: 'v' },
+                        { id: 'I', r: 4, c: 3, len: 2, dir: 'v' },
+                        { id: 'J', r: 5, c: 1, len: 2, dir: 'h' },
+                        { id: 'K', r: 5, c: 4, len: 2, dir: 'h' }
+                    ]
+                },
+                {
+                    diff: 'Сложный', color: 'text-rose-400',
+                    cars: [
+                        { id: 'X', r: 2, c: 1, len: 2, dir: 'h' },
+                        { id: 'A', r: 0, c: 0, len: 2, dir: 'h' },
+                        { id: 'B', r: 0, c: 2, len: 2, dir: 'v' },
+                        { id: 'C', r: 0, c: 4, len: 2, dir: 'h' },
+                        { id: 'D', r: 1, c: 0, len: 2, dir: 'v' },
+                        { id: 'E', r: 1, c: 3, len: 3, dir: 'v' },
+                        { id: 'F', r: 1, c: 5, len: 3, dir: 'v' },
+                        { id: 'G', r: 3, c: 0, len: 3, dir: 'h' },
+                        { id: 'H', r: 4, c: 2, len: 2, dir: 'v' },
+                        { id: 'I', r: 4, c: 3, len: 2, dir: 'h' },
+                        { id: 'J', r: 5, c: 0, len: 2, dir: 'h' },
+                        { id: 'K', r: 5, c: 3, len: 3, dir: 'h' }
+                    ]
+                }
+            ];
+
+            const rhState = {
+                levelIdx: 0,
+                carsGroup: null,
+                cars: [],
+                targets: [],
+                history: [],
+                animatingCar: null,
+                isWinning: false,
+                groundPlane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.35)
+            };
+
+            function createExitTexture() {
+                const canvas = document.createElement('canvas');
+                canvas.width = 256;
+                canvas.height = 128;
+                const ctx = canvas.getContext('2d');
+                // Жёлто-чёрная разметка
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(0, 0, 256, 128);
+                ctx.fillStyle = '#111827';
+                for (let x = -128; x < 384; x += 36) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x + 18, 0);
+                    ctx.lineTo(x - 18, 128);
+                    ctx.lineTo(x - 36, 128);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+                ctx.fillRect(16, 26, 224, 76);
+                ctx.fillStyle = '#facc15';
+                ctx.font = '800 38px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('ВЫЕЗД →', 128, 66);
+                const tex = new THREE.CanvasTexture(canvas);
+                tex.encoding = THREE.sRGBEncoding;
+                return tex;
+            }
+
+            function initRushHourModule() {
+                rhRoot = new THREE.Group();
+                rhRoot.visible = false;
+                scene.add(rhRoot);
+
+                // Асфальтовая плита 6×6
+                const boardGeo = new THREE.BoxGeometry(6.6, 0.3, 6.6);
+                const boardMat = new THREE.MeshStandardMaterial({ color: 0x1e2433, roughness: 0.75, metalness: 0.1 });
+                const board = new THREE.Mesh(boardGeo, boardMat);
+                board.position.set(0, -0.15, 0);
+                rhRoot.add(board);
+
+                // Разметка клеток 6×6
+                const gridHelper = new THREE.GridHelper(6, 6, 0x475569, 0x334155);
+                gridHelper.position.set(0, 0.008, 0);
+                rhRoot.add(gridHelper);
+
+                // Объёмные бортики по периметру (с проёмом на строке 2 справа: z = -0.5)
+                const curbMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.25 });
+                const addCurb = (w, h, d, x, z) => {
+                    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), curbMat);
+                    m.position.set(x, h / 2, z);
+                    rhRoot.add(m);
+                };
+                addCurb(6.6, 0.28, 0.26, 0, -3.17); // Верх
+                addCurb(6.6, 0.28, 0.26, 0, 3.17);  // Низ
+                addCurb(0.26, 0.28, 6.1, -3.17, 0); // Лево
+                // Право: 2 части с проёмом на строке 2 (z от -1.0 до 0.0)
+                addCurb(0.26, 0.28, 2.04, 3.17, -2.02); // Строки 0..1
+                addCurb(0.26, 0.28, 3.04, 3.17, 1.52);  // Строки 3..5
+
+                // Табличка ВЫЕЗД справа на 3-й строке (индекс 2 -> z = -0.5)
+                const exitPlane = new THREE.Mesh(
+                    new THREE.PlaneGeometry(1.5, 0.75),
+                    new THREE.MeshBasicMaterial({ map: createExitTexture() })
+                );
+                exitPlane.rotation.x = -Math.PI / 2;
+                exitPlane.position.set(3.85, 0.015, -0.5);
+                rhRoot.add(exitPlane);
+
+                rhState.carsGroup = new THREE.Group();
+                rhRoot.add(rhState.carsGroup);
+            }
+
+            function createCarMesh(len, isRed, colorHex) {
+                const group = new THREE.Group();
+                const length = len * 0.92;
+                const width = 0.78;
+
+                // Нижний кузов
+                const bodyMat = new THREE.MeshStandardMaterial({
+                    color: isRed ? 0xef4444 : colorHex,
+                    roughness: isRed ? 0.2 : 0.28,
+                    metalness: isRed ? 0.28 : 0.18
+                });
+                const chassis = new THREE.Mesh(new THREE.BoxGeometry(length, 0.34, width), bodyMat);
+                chassis.position.y = 0.26;
+                group.add(chassis);
+
+                // Кабина / крыша
+                const cabinLen = len === 3 ? length * 0.68 : length * 0.54;
+                const cabin = new THREE.Mesh(new THREE.BoxGeometry(cabinLen, 0.26, width * 0.84), bodyMat);
+                cabin.position.set(len === 3 ? 0.1 : -0.05, 0.54, 0);
+                group.add(cabin);
+
+                // Тонированные стёкла
+                const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.6 });
+                const glass = new THREE.Mesh(new THREE.BoxGeometry(cabinLen + 0.02, 0.19, width * 0.86), glassMat);
+                glass.position.set(cabin.position.x, 0.54, 0);
+                group.add(glass);
+
+                // Колёса
+                const wheelGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.1, 14);
+                wheelGeo.rotateX(Math.PI / 2);
+                const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
+                const wx = length / 2 - 0.32;
+                [[-wx, width / 2], [wx, width / 2], [-wx, -width / 2], [wx, -width / 2]].forEach(([x, z]) => {
+                    const w = new THREE.Mesh(wheelGeo, wheelMat);
+                    w.position.set(x, 0.14, z);
+                    group.add(w);
+                });
+
+                // Передние фары (+X) и задние фонари (-X)
+                const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+                const tailMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+                [-0.24, 0.24].forEach(z => {
+                    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.14), headMat);
+                    hl.position.set(length / 2 + 0.01, 0.28, z);
+                    group.add(hl);
+                    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.14), tailMat);
+                    tl.position.set(-length / 2 - 0.01, 0.28, z);
+                    group.add(tl);
+                });
+
+                return group;
+            }
+
+            function rhCellToWorld(r, c, len, dir) {
+                if (dir === 'h') {
+                    return { x: c - 2.5 + (len - 1) / 2, z: r - 2.5 };
+                }
+                return { x: c - 2.5, z: r - 2.5 + (len - 1) / 2 };
+            }
+
+            function loadRushHourLevel(idx) {
+                hideVictory();
+                rhState.levelIdx = (idx + RH_LEVELS.length) % RH_LEVELS.length;
+                while (rhState.carsGroup.children.length > 0) rhState.carsGroup.remove(rhState.carsGroup.children[0]);
+                rhState.cars = [];
+                rhState.targets = [];
+                rhState.history = [];
+                rhState.animatingCar = null;
+                rhState.isWinning = false;
+                resetTimerAndMoves();
+
+                const lvl = RH_LEVELS[rhState.levelIdx];
+                lvl.cars.forEach((def, i) => {
+                    const isRed = def.id === 'X';
+                    const color = RH_CAR_COLORS[i % RH_CAR_COLORS.length];
+                    const mesh = createCarMesh(def.len, isRed, color);
+                    if (def.dir === 'v') mesh.rotation.y = -Math.PI / 2;
+
+                    const pos = rhCellToWorld(def.r, def.c, def.len, def.dir);
+                    mesh.position.set(pos.x, 0, pos.z);
+
+                    const carObj = {
+                        idx: i, id: def.id, isRed, len: def.len, dir: def.dir,
+                        r: def.r, c: def.c, mesh
+                    };
+                    mesh.traverse(child => {
+                        if (child.isMesh) {
+                            child.userData.car = carObj;
+                            rhState.targets.push(child);
+                        }
+                    });
+                    rhState.carsGroup.add(mesh);
+                    rhState.cars.push(carObj);
+                });
+
+                updateRushHourUI();
+                setStatus('Выведи красную машину', 'text-rose-400');
+                updateBestDisplay();
+            }
+
+            function updateRushHourUI() {
+                const lvl = RH_LEVELS[rhState.levelIdx];
+                const solved = loadRecord(`p3d_best_rh_lvl_${rhState.levelIdx}`) !== null;
+                ui.rhLevelLabel.textContent = `Ур. ${rhState.levelIdx + 1}/${RH_LEVELS.length}${solved ? ' ✓' : ''}`;
+                ui.rhLevelDiff.textContent = lvl.diff;
+                ui.rhLevelDiff.className = `text-[10px] font-semibold leading-tight ${lvl.color}`;
+                ui.rhUndo.disabled = rhState.history.length === 0 || rhState.isWinning;
+                ui.rhHint.disabled = rhState.isWinning || rhState.animatingCar !== null;
+            }
+
+            function getCarBounds(car) {
+                const grid = Array.from({ length: 6 }, () => Array(6).fill(-1));
+                rhState.cars.forEach(other => {
+                    if (other === car) return;
+                    for (let k = 0; k < other.len; k++) {
+                        const rr = other.dir === 'v' ? other.r + k : other.r;
+                        const cc = other.dir === 'h' ? other.c + k : other.c;
+                        if (rr >= 0 && rr < 6 && cc >= 0 && cc < 6) grid[rr][cc] = other.idx;
+                    }
+                });
+
+                let minPos = car.dir === 'h' ? car.c : car.r;
+                let maxPos = minPos;
+
+                while (minPos > 0) {
+                    const check = minPos - 1;
+                    const occ = car.dir === 'h' ? grid[car.r][check] : grid[check][car.c];
+                    if (occ !== -1) break;
+                    minPos--;
+                }
+                while (maxPos + car.len < 6) {
+                    const check = maxPos + car.len;
+                    const occ = car.dir === 'h' ? grid[car.r][check] : grid[check][car.c];
+                    if (occ !== -1) break;
+                    maxPos++;
+                }
+                // Если красной машине открыт путь до выезда, позволяем чуть вытянуть её в проём
+                const canExit = car.isRed && maxPos === 4;
+                return { minPos, maxPos: canExit ? 5.2 : maxPos, canExit };
+            }
+
+            function triggerRushHourWin(redCar) {
+                rhState.isWinning = true;
+                updateRushHourUI();
+                const startX = redCar.mesh.position.x;
+                rhState.animatingCar = {
+                    car: redCar,
+                    axis: 'x',
+                    from: startX,
+                    to: 5.8,
+                    startTime: performance.now(),
+                    duration: 460,
+                    onDone: () => {
+                        setStatus('Уровень пройден!', 'text-emerald-400');
+                        const nextLabel = rhState.levelIdx < RH_LEVELS.length - 1 ? 'Следующий уровень' : 'Играть с 1-го уровня';
+                        showVictory('Выезд свободен!', `Уровень ${rhState.levelIdx + 1} успешно пройден.`, nextLabel);
+                        updateRushHourUI();
+                    }
+                };
+            }
+
+            // Быстрый BFS-решатель для кнопки «Подсказка»
+            function solveRushHourBFS() {
+                const cars = rhState.cars;
+                const n = cars.length;
+                const startPos = cars.map(c => (c.dir === 'h' ? c.c : c.r));
+                const encode = arr => arr.join(',');
+
+                const queue = [{ pos: startPos, firstMove: null }];
+                const visited = new Set([encode(startPos)]);
+                let head = 0;
+
+                while (head < queue.length && head < 25000) {
+                    const curr = queue[head++];
+                    if (curr.pos[0] === 4) return curr.firstMove;
+
+                    const grid = new Int8Array(36).fill(-1);
+                    for (let i = 0; i < n; i++) {
+                        const c = cars[i];
+                        const p = curr.pos[i];
+                        for (let k = 0; k < c.len; k++) {
+                            const rr = c.dir === 'v' ? p + k : c.r;
+                            const cc = c.dir === 'h' ? p + k : c.c;
+                            grid[rr * 6 + cc] = i;
+                        }
+                    }
+
+                    for (let i = 0; i < n; i++) {
+                        const c = cars[i];
+                        const p = curr.pos[i];
+                        // Движение назад
+                        for (let np = p - 1; np >= 0; np--) {
+                            const rr = c.dir === 'v' ? np : c.r;
+                            const cc = c.dir === 'h' ? np : c.c;
+                            if (grid[rr * 6 + cc] !== -1) break;
+                            const next = curr.pos.slice();
+                            next[i] = np;
+                            const key = encode(next);
+                            if (!visited.has(key)) {
+                                visited.add(key);
+                                queue.push({ pos: next, firstMove: curr.firstMove || { carIdx: i, targetPos: np } });
+                            }
+                        }
+                        // Движение вперёд
+                        for (let np = p + 1; np + c.len <= 6; np++) {
+                            const rr = c.dir === 'v' ? np + c.len - 1 : c.r;
+                            const cc = c.dir === 'h' ? np + c.len - 1 : c.c;
+                            if (grid[rr * 6 + cc] !== -1) break;
+                            const next = curr.pos.slice();
+                            next[i] = np;
+                            const key = encode(next);
+                            if (!visited.has(key)) {
+                                visited.add(key);
+                                queue.push({ pos: next, firstMove: curr.firstMove || { carIdx: i, targetPos: np } });
+                            }
+                        }
+                    }
+                }
+                return null;
+            }
+
+            function executeRushHourHint() {
+                if (rhState.isWinning || rhState.animatingCar) return;
+                const move = solveRushHourBFS();
+                if (!move) return;
+
+                const car = rhState.cars[move.carIdx];
+                const oldPos = car.dir === 'h' ? car.c : car.r;
+                if (car.dir === 'h') car.c = move.targetPos;
+                else car.r = move.targetPos;
+
+                rhState.history.push({ carIdx: move.carIdx, from: oldPos, to: move.targetPos });
+                if (!timerRunning) startTimer();
+                setMoves(currentMoves + 1);
+                playCarSlide();
+
+                const targetWorld = rhCellToWorld(car.r, car.c, car.len, car.dir);
+                const axis = car.dir === 'h' ? 'x' : 'z';
+                rhState.animatingCar = {
+                    car, axis,
+                    from: car.mesh.position[axis],
+                    to: targetWorld[axis],
+                    startTime: performance.now(),
+                    duration: 210,
+                    onDone: () => {
+                        if (car.isRed && car.c === 4) triggerRushHourWin(car);
+                        updateRushHourUI();
+                    }
+                };
+                updateRushHourUI();
+            }
+
+            function undoRushHourMove() {
+                if (rhState.isWinning || rhState.animatingCar || rhState.history.length === 0) return;
+                const last = rhState.history.pop();
+                const car = rhState.cars[last.carIdx];
+                if (car.dir === 'h') car.c = last.from;
+                else car.r = last.from;
+                playCarSlide();
+                const targetWorld = rhCellToWorld(car.r, car.c, car.len, car.dir);
+                const axis = car.dir === 'h' ? 'x' : 'z';
+                rhState.animatingCar = {
+                    car, axis,
+                    from: car.mesh.position[axis],
+                    to: targetWorld[axis],
+                    startTime: performance.now(),
+                    duration: 160,
+                    onDone: () => updateRushHourUI()
+                };
+                updateRushHourUI();
+            }
+
+            function updateRushHourAnimation(now) {
+                const a = rhState.animatingCar;
+                if (!a) return;
+                const t = Math.min(1, (now - a.startTime) / a.duration);
+                const eased = 1 - Math.pow(1 - t, 3);
+                a.car.mesh.position[a.axis] = a.from + (a.to - a.from) * eased;
+                if (t >= 1) {
+                    a.car.mesh.position[a.axis] = a.to;
+                    rhState.animatingCar = null;
+                    if (a.onDone) a.onDone();
+                }
+            }
+
+            // =========================================================================
+            // 5. МОДУЛЬ 3: ПЯТНАШКИ 3D (3×3 И 4×4)
+            // =========================================================================
+            const p15State = {
+                size: 4,
+                board: [], // Массив длины size*size, 0 = пустая клетка
+                tilesMap: new Map(), // num -> { num, mesh, row, col, mat }
+                targets: [],
+                history: [],
+                animations: [],
+                isScrambled: false,
+                frameGroup: null,
+                tilesGroup: null
+            };
+
+            const P15_ROW_COLORS = ['#3b82f6', '#a875ed', '#f59e0b', '#ec4899'];
+
+            function createTileTexture(num, rowIdx, isHome) {
+                const canvas = document.createElement('canvas');
+                canvas.width = 256;
+                canvas.height = 256;
+                const ctx = canvas.getContext('2d');
+
+                // Фон плитки
+                ctx.fillStyle = isHome ? '#211438' : '#1e293b';
+                ctx.fillRect(0, 0, 256, 256);
+
+                // Цветная полоска сверху по ряду
+                ctx.fillStyle = P15_ROW_COLORS[rowIdx % P15_ROW_COLORS.length];
+                ctx.fillRect(20, 20, 216, 16);
+
+                // Мягкая рамка, если плитка на своём месте
+                ctx.strokeStyle = isHome ? '#ad83ee' : 'rgba(255,255,255,0.12)';
+                ctx.lineWidth = isHome ? 10 : 6;
+                ctx.strokeRect(10, 10, 236, 236);
+
+                // Чёткий номер
+                ctx.fillStyle = isHome ? '#d1b5ff' : '#f8fafc';
+                ctx.font = '800 118px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(String(num), 128, 144);
+
+                const tex = new THREE.CanvasTexture(canvas);
+                tex.encoding = THREE.sRGBEncoding;
+                return tex;
+            }
+
+            function initPuzzle15Module() {
+                p15Root = new THREE.Group();
+                p15Root.visible = false;
+                scene.add(p15Root);
+
+                p15State.frameGroup = new THREE.Group();
+                p15State.tilesGroup = new THREE.Group();
+                p15Root.add(p15State.frameGroup);
+                p15Root.add(p15State.tilesGroup);
+            }
+
+            function p15CellToWorld(r, c, size) {
+                const half = (size - 1) / 2;
+                return { x: (c - half) * 1.06, z: (r - half) * 1.06 };
+            }
+
+            function buildPuzzle15(size) {
+                hideVictory();
+                p15State.size = size;
+                while (p15State.frameGroup.children.length > 0) p15State.frameGroup.remove(p15State.frameGroup.children[0]);
+                while (p15State.tilesGroup.children.length > 0) p15State.tilesGroup.remove(p15State.tilesGroup.children[0]);
+                p15State.tilesMap.clear();
+                p15State.targets = [];
+                p15State.history = [];
+                p15State.animations = [];
+                p15State.isScrambled = false;
+                resetTimerAndMoves();
+
+                // Объёмная 3D-рамка с утопленным полем
+                const span = size * 1.06 + 0.5;
+                const baseMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.2 });
+                const base = new THREE.Mesh(new THREE.BoxGeometry(span, 0.24, span), baseMat);
+                base.position.y = -0.14;
+                p15State.frameGroup.add(base);
+
+                const rimMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.35 });
+                const rimW = 0.24;
+                const edge = span / 2 - rimW / 2;
+                const addRim = (w, d, x, z) => {
+                    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.36, d), rimMat);
+                    m.position.set(x, 0.08, z);
+                    p15State.frameGroup.add(m);
+                };
+                addRim(span, rimW, 0, -edge);
+                addRim(span, rimW, 0, edge);
+                addRim(rimW, span - rimW * 2, -edge, 0);
+                addRim(rimW, span - rimW * 2, edge, 0);
+
+                // Плитки 1..(size*size - 1)
+                const total = size * size;
+                p15State.board = [];
+                const sideMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.2 });
+                const tileGeo = new THREE.BoxGeometry(0.96, 0.26, 0.96);
+
+                for (let i = 0; i < total - 1; i++) {
+                    const num = i + 1;
+                    const r = Math.floor(i / size);
+                    const c = i % size;
+                    p15State.board.push(num);
+
+                    const topMat = new THREE.MeshStandardMaterial({
+                        map: createTileTexture(num, r, true),
+                        roughness: 0.22,
+                        metalness: 0.08
+                    });
+                    const mats = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
+                    const mesh = new THREE.Mesh(tileGeo, mats);
+                    const pos = p15CellToWorld(r, c, size);
+                    mesh.position.set(pos.x, 0.13, pos.z);
+                    mesh.userData.tileNum = num;
+
+                    p15State.tilesGroup.add(mesh);
+                    p15State.targets.push(mesh);
+                    p15State.tilesMap.set(num, { num, mesh, row: r, col: c, topMat, homeRow: r, homeCol: c, isHome: true });
+                }
+                p15State.board.push(0); // Пустая клетка
+
+                setStatus('Собран', 'text-emerald-400');
+                updateP15Buttons();
+                updateBestDisplay();
+            }
+
+            function refreshTileHomeHighlight(tile) {
+                const nowHome = tile.row === tile.homeRow && tile.col === tile.homeCol;
+                if (nowHome !== tile.isHome) {
+                    tile.isHome = nowHome;
+                    if (tile.topMat.map) tile.topMat.map.dispose();
+                    tile.topMat.map = createTileTexture(tile.num, tile.homeRow, nowHome);
+                    tile.topMat.needsUpdate = true;
+                }
+            }
+
+            function slideP15Tile(num, recordHistory = true, animate = true) {
+                const size = p15State.size;
+                const idx = p15State.board.indexOf(num);
+                const emptyIdx = p15State.board.indexOf(0);
+                if (idx === -1 || emptyIdx === -1) return false;
+
+                const r = Math.floor(idx / size), c = idx % size;
+                const er = Math.floor(emptyIdx / size), ec = emptyIdx % size;
+                if (r !== er && c !== ec) return false;
+
+                // Сдвигаем одну или сразу несколько плиток в строке/столбце
+                const movedTiles = [];
+                if (r === er) {
+                    const step = c < ec ? -1 : 1;
+                    for (let cc = ec; cc !== c; cc += step) {
+                        const fromIdx = r * size + (cc + step);
+                        const toIdx = r * size + cc;
+                        const tNum = p15State.board[fromIdx];
+                        p15State.board[toIdx] = tNum;
+                        movedTiles.push({ num: tNum, r, c: cc });
+                    }
+                    p15State.board[idx] = 0;
+                } else {
+                    const step = r < er ? -1 : 1;
+                    for (let rr = er; rr !== r; rr += step) {
+                        const fromIdx = (rr + step) * size + c;
+                        const toIdx = rr * size + c;
+                        const tNum = p15State.board[fromIdx];
+                        p15State.board[toIdx] = tNum;
+                        movedTiles.push({ num: tNum, r: rr, c });
+                    }
+                    p15State.board[idx] = 0;
+                }
+
+                const now = performance.now();
+                movedTiles.forEach(mt => {
+                    const tile = p15State.tilesMap.get(mt.num);
+                    tile.row = mt.r;
+                    tile.col = mt.c;
+                    refreshTileHomeHighlight(tile);
+                    const target = p15CellToWorld(mt.r, mt.c, size);
+                    if (animate) {
+                        p15State.animations.push({
+                            mesh: tile.mesh,
+                            fromX: tile.mesh.position.x,
+                            fromZ: tile.mesh.position.z,
+                            toX: target.x,
+                            toZ: target.z,
+                            startTime: now,
+                            duration: 120
+                        });
+                    } else {
+                        tile.mesh.position.set(target.x, 0.13, target.z);
+                    }
+                });
+
+                if (recordHistory) {
+                    p15State.history.push(movedTiles[movedTiles.length - 1].num);
+                    if (p15State.isScrambled && !timerRunning) {
+                        startTimer();
+                        setStatus('Сборка...', 'text-sky-400');
+                    }
+                    setMoves(currentMoves + 1);
+                    playTileClick();
+                    updateP15Buttons();
+
+                    if (p15State.isScrambled && checkP15Solved()) {
+                        p15State.isScrambled = false;
+                        setStatus('Собран!', 'text-emerald-400');
+                        showVictory('Пятнашки собраны!', `Поле ${size}×${size} успешно собрано.`, 'Перемешать снова');
+                    }
+                }
+                return true;
+            }
+
+            function checkP15Solved() {
+                const total = p15State.size * p15State.size;
+                for (let i = 0; i < total - 1; i++) {
+                    if (p15State.board[i] !== i + 1) return false;
+                }
+                return p15State.board[total - 1] === 0;
+            }
+
+            function scramblePuzzle15() {
+                hideVictory();
+                p15State.animations = [];
+                p15State.history = [];
+                resetTimerAndMoves();
+
+                // Гарантированно решаемое перемешивание серией валидных ходов
+                const size = p15State.size;
+                const steps = size === 3 ? 65 : 130;
+                let lastEmpty = -1;
+                for (let i = 0; i < steps; i++) {
+                    const emptyIdx = p15State.board.indexOf(0);
+                    const er = Math.floor(emptyIdx / size), ec = emptyIdx % size;
+                    const neighbors = [];
+                    if (er > 0) neighbors.push((er - 1) * size + ec);
+                    if (er < size - 1) neighbors.push((er + 1) * size + ec);
+                    if (ec > 0) neighbors.push(er * size + (ec - 1));
+                    if (ec < size - 1) neighbors.push(er * size + (ec + 1));
+                    const filtered = neighbors.filter(n => n !== lastEmpty);
+                    const pick = filtered[Math.floor(Math.random() * filtered.length)];
+                    lastEmpty = emptyIdx;
+                    slideP15Tile(p15State.board[pick], false, false);
+                }
+
+                p15State.isScrambled = true;
+                playTileClick();
+                setStatus('Готов к сборке', 'text-amber-300');
+                updateP15Buttons();
+            }
+
+            function undoPuzzle15() {
+                if (p15State.history.length === 0) return;
+                const num = p15State.history.pop();
+                slideP15Tile(num, false, true);
+                playTileClick();
+                updateP15Buttons();
+            }
+
+            function updateP15Buttons() {
+                ui.p15Undo.disabled = p15State.history.length === 0;
+            }
+
+            function updateP15Animations(now) {
+                for (let i = p15State.animations.length - 1; i >= 0; i--) {
+                    const a = p15State.animations[i];
+                    const t = Math.min(1, (now - a.startTime) / a.duration);
+                    const eased = 1 - Math.pow(1 - t, 3);
+                    a.mesh.position.x = a.fromX + (a.toX - a.fromX) * eased;
+                    a.mesh.position.z = a.fromZ + (a.toZ - a.fromZ) * eased;
+                    if (t >= 1) {
+                        a.mesh.position.x = a.toX;
+                        a.mesh.position.z = a.toZ;
+                        p15State.animations.splice(i, 1);
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 6. ПЕРЕКЛЮЧЕНИЕ РЕЖИМОВ И НАСТРОЙКА КАМЕРЫ
+            // =========================================================================
+            function switchMode(mode) {
+                activeMode = mode;
+                hideVictory();
+                resetTimerAndMoves();
+
+                ui.modeTabs.forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+                cubeRoot.visible = mode.startsWith('cube');
+                rhRoot.visible = mode === 'rushhour';
+                p15Root.visible = mode === 'puzzle15';
+
+                ui.controlsCube.classList.toggle('hidden', !mode.startsWith('cube'));
+                ui.controlsCube.classList.toggle('flex', mode.startsWith('cube'));
+                ui.controlsRH.classList.toggle('hidden', mode !== 'rushhour');
+                ui.controlsRH.classList.toggle('flex', mode === 'rushhour');
+                ui.controlsP15.classList.toggle('hidden', mode !== 'puzzle15');
+                ui.controlsP15.classList.toggle('flex', mode === 'puzzle15');
+
+                if (mode.startsWith('cube')) {
+                    const size = parseInt(mode.replace('cube', ''), 10);
+                    buildRubiksCube(size);
+                    const cfg = CUBE_CFG[size];
+                    camState.targetRadius = cfg.cameraRadius;
+                    camState.minRadius = cfg.minRadius;
+                    camState.maxRadius = cfg.maxRadius;
+                    camState.targetTheta = Math.PI / 4;
+                    camState.targetPhi = Math.PI / 3.1;
+                    setStatus('Собран', 'text-emerald-400');
+                } else if (mode === 'rushhour') {
+                    loadRushHourLevel(rhState.levelIdx);
+                    camState.targetRadius = 11.4;
+                    camState.minRadius = 6.5;
+                    camState.maxRadius = 18.0;
+                    camState.targetTheta = 0.22;
+                    camState.targetPhi = 0.62;
+                } else if (mode === 'puzzle15') {
+                    buildPuzzle15(p15State.size);
+                    camState.targetRadius = p15State.size === 3 ? 6.8 : 8.4;
+                    camState.minRadius = 4.5;
+                    camState.maxRadius = 14.0;
+                    camState.targetTheta = 0;
+                    camState.targetPhi = 0.54;
+                }
+
+                updateBestDisplay();
+            }
+
+            // =========================================================================
+            // 7. ОБРАБОТКА МЫШИ, КАСАНИЙ И КЛАВИАТУРЫ ДЛЯ ВСЕХ РЕЖИМОВ
+            // =========================================================================
+            function getCardinalNormal(n) {
+                const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+                if (ax >= ay && ax >= az) return new THREE.Vector3(Math.sign(n.x), 0, 0);
+                if (ay >= ax && ay >= az) return new THREE.Vector3(0, Math.sign(n.y), 0);
+                return new THREE.Vector3(0, 0, Math.sign(n.z));
+            }
+
+            function projectToScreen(vec3) {
+                const v = vec3.clone().project(camera);
+                return new THREE.Vector2((v.x * 0.5 + 0.5) * window.innerWidth, (-v.y * 0.5 + 0.5) * window.innerHeight);
+            }
+
+            function handlePointerDown(e) {
+                if (e.target !== renderer.domElement) return;
+                activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+                if (activePointers.size === 2) {
+                    dragState.mode = 'NONE';
+                    const pts = Array.from(activePointers.values());
+                    pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                    pinchStartRadius = camState.targetRadius;
+                    return;
+                }
+
+                pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+                pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(pointerNDC, camera);
+
+                // 1) Кубики Рубика
+                if (activeMode.startsWith('cube') && !cubeState.isScrambling && !cubeState.isAutoSolving) {
+                    const hits = raycaster.intersectObjects(cubeState.targets, false);
+                    if (hits.length > 0) {
+                        const hit = hits[0];
+                        const worldNormal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+                        dragState = {
+                            mode: 'CUBE', pointerId: e.pointerId,
+                            startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY,
+                            data: { cubie: hit.object.userData.cubie, point: hit.point.clone(), normal: getCardinalNormal(worldNormal) }
+                        };
+                        return;
+                    }
+                }
+
+                // 2) Час пик
+                if (activeMode === 'rushhour' && !rhState.isWinning && !rhState.animatingCar) {
+                    const hits = raycaster.intersectObjects(rhState.targets, false);
+                    if (hits.length > 0) {
+                        const car = hits[0].object.userData.car;
+                        const groundHit = new THREE.Vector3();
+                        raycaster.ray.intersectPlane(rhState.groundPlane, groundHit);
+                        const bounds = getCarBounds(car);
+                        dragState = {
+                            mode: 'CAR', pointerId: e.pointerId,
+                            startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY,
+                            data: {
+                                car, bounds,
+                                startCell: car.dir === 'h' ? car.c : car.r,
+                                startGround: groundHit.clone()
+                            }
+                        };
+                        return;
+                    }
+                }
+
+                // 3) Пятнашки
+                if (activeMode === 'puzzle15') {
+                    const hits = raycaster.intersectObjects(p15State.targets, false);
+                    if (hits.length > 0) {
+                        const tileNum = hits[0].object.userData.tileNum;
+                        dragState = {
+                            mode: 'TILE', pointerId: e.pointerId,
+                            startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY,
+                            data: { tileNum, moved: false }
+                        };
+                        return;
+                    }
+                }
+
+                // Иначе — вращение камеры
+                dragState = {
+                    mode: 'ORBIT', pointerId: e.pointerId,
+                    startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY, data: null
+                };
+            }
+
+            function handlePointerMove(e) {
+                if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+                if (activePointers.size === 2) {
+                    const pts = Array.from(activePointers.values());
+                    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                    if (pinchStartDist > 0) {
+                        camState.targetRadius = THREE.MathUtils.clamp(
+                            pinchStartRadius * (pinchStartDist / dist),
+                            camState.minRadius, camState.maxRadius
+                        );
+                    }
+                    return;
+                }
+
+                if (dragState.mode === 'NONE' || e.pointerId !== dragState.pointerId) return;
+
+                if (dragState.mode === 'ORBIT') {
+                    const dx = e.clientX - dragState.lastX;
+                    const dy = e.clientY - dragState.lastY;
+                    dragState.lastX = e.clientX;
+                    dragState.lastY = e.clientY;
+                    camState.targetTheta -= dx * 0.0075;
+                    camState.targetPhi = THREE.MathUtils.clamp(camState.targetPhi - dy * 0.0075, 0.16, Math.PI - 0.16);
+                } else if (dragState.mode === 'CUBE') {
+                    const dx = e.clientX - dragState.startX;
+                    const dy = e.clientY - dragState.startY;
+                    if (Math.hypot(dx, dy) >= 14) {
+                        triggerCubeDrag(dx, dy, dragState.data);
+                        dragState.mode = 'NONE';
+                    }
+                } else if (dragState.mode === 'CAR') {
+                    pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+                    pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                    raycaster.setFromCamera(pointerNDC, camera);
+                    const hit = new THREE.Vector3();
+                    if (raycaster.ray.intersectPlane(rhState.groundPlane, hit)) {
+                        const { car, bounds, startCell, startGround } = dragState.data;
+                        const delta = car.dir === 'h' ? (hit.x - startGround.x) : (hit.z - startGround.z);
+                        const clamped = THREE.MathUtils.clamp(startCell + delta, bounds.minPos, bounds.maxPos);
+                        const w = rhCellToWorld(car.dir === 'v' ? clamped : car.r, car.dir === 'h' ? clamped : car.c, car.len, car.dir);
+                        car.mesh.position.set(w.x, 0, w.z);
+                        dragState.data.currentFloatPos = clamped;
+                    }
+                } else if (dragState.mode === 'TILE' && !dragState.data.moved) {
+                    const dx = e.clientX - dragState.startX;
+                    const dy = e.clientY - dragState.startY;
+                    if (Math.hypot(dx, dy) >= 14) {
+                        slideP15Tile(dragState.data.tileNum, true, true);
+                        dragState.data.moved = true;
+                        dragState.mode = 'NONE';
+                    }
+                }
+            }
+
+            function handlePointerUp(e) {
+                activePointers.delete(e.pointerId);
+                if (e.pointerId !== dragState.pointerId) return;
+
+                if (dragState.mode === 'CAR') {
+                    const { car, bounds, startCell, currentFloatPos } = dragState.data;
+                    const posVal = currentFloatPos ?? startCell;
+                    const snapped = Math.round(Math.min(posVal, 4));
+                    const finalPos = THREE.MathUtils.clamp(snapped, bounds.minPos, Math.min(bounds.maxPos, 6 - car.len));
+
+                    if (finalPos !== startCell) {
+                        if (car.dir === 'h') car.c = finalPos;
+                        else car.r = finalPos;
+                        rhState.history.push({ carIdx: car.idx, from: startCell, to: finalPos });
+                        if (!timerRunning) startTimer();
+                        setMoves(currentMoves + 1);
+                        playCarSlide();
+                    }
+
+                    if (car.isRed && (posVal >= 3.85 || car.c === 4) && bounds.canExit) {
+                        car.c = 4;
+                        triggerRushHourWin(car);
+                    } else {
+                        const targetW = rhCellToWorld(car.r, car.c, car.len, car.dir);
+                        const axis = car.dir === 'h' ? 'x' : 'z';
+                        rhState.animatingCar = {
+                            car, axis, from: car.mesh.position[axis], to: targetW[axis],
+                            startTime: performance.now(), duration: 110,
+                            onDone: () => updateRushHourUI()
+                        };
+                    }
+                    updateRushHourUI();
+                } else if (dragState.mode === 'TILE' && !dragState.data.moved) {
+                    slideP15Tile(dragState.data.tileNum, true, true);
+                }
+
+                dragState.mode = 'NONE';
+            }
+
+            function triggerCubeDrag(dx, dy, data) {
+                const { cubie, point: P, normal: N } = data;
+                const tangents = [];
+                if (Math.abs(N.x) < 0.5) tangents.push(new THREE.Vector3(1, 0, 0));
+                if (Math.abs(N.y) < 0.5) tangents.push(new THREE.Vector3(0, 1, 0));
+                if (Math.abs(N.z) < 0.5) tangents.push(new THREE.Vector3(0, 0, 1));
+
+                const screenP = projectToScreen(P);
+                const dragVec = new THREE.Vector2(dx, dy).normalize();
+                let bestT = null, bestDot = 0;
+
+                for (const T of tangents) {
+                    const screenT = projectToScreen(P.clone().add(T)).sub(screenP).normalize();
+                    const dot = dragVec.dot(screenT);
+                    if (Math.abs(dot) > Math.abs(bestDot)) { bestDot = dot; bestT = T; }
+                }
+                if (!bestT) return;
+
+                const moveDir3D = bestT.clone().multiplyScalar(Math.sign(bestDot));
+                const rotAxis = new THREE.Vector3().crossVectors(N, moveDir3D);
+                let axis = 'x', dir = 1;
+                if (Math.abs(rotAxis.x) > 0.5) { axis = 'x'; dir = Math.sign(rotAxis.x); }
+                else if (Math.abs(rotAxis.y) > 0.5) { axis = 'y'; dir = Math.sign(rotAxis.y); }
+                else { axis = 'z'; dir = Math.sign(rotAxis.z); }
+
+                const layer = snapCubeCoord(cubie.position[axis]);
+                enqueueCubeMove(axis, layer, dir, { duration: 190, recordHistory: true, isUserMove: true });
+            }
+
+            function handleKeyDown(e) {
+                const key = e.key.toUpperCase();
+                if (activeMode.startsWith('cube')) {
+                    if (cubeState.isScrambling || cubeState.isAutoSolving) return;
+                    if (key === 'Z') { undoCubeMove(); return; }
+                    const half = (cubeState.size - 1) / 2;
+                    const s = e.shiftKey ? -1 : 1;
+                    const map = {
+                        U: { a: 'y', l: half, d: -1 * s }, D: { a: 'y', l: -half, d: 1 * s },
+                        R: { a: 'x', l: half, d: -1 * s }, L: { a: 'x', l: -half, d: 1 * s },
+                        F: { a: 'z', l: half, d: -1 * s }, B: { a: 'z', l: -half, d: 1 * s }
+                    };
+                    if (map[key]) enqueueCubeMove(map[key].a, map[key].l, map[key].d, { duration: 190, recordHistory: true, isUserMove: true });
+                } else if (activeMode === 'puzzle15') {
+                    const size = p15State.size;
+                    const emptyIdx = p15State.board.indexOf(0);
+                    const er = Math.floor(emptyIdx / size), ec = emptyIdx % size;
+                    let tr = er, tc = ec;
+                    if (e.key === 'ArrowUp' || key === 'W') tr = er + 1;
+                    else if (e.key === 'ArrowDown' || key === 'S') tr = er - 1;
+                    else if (e.key === 'ArrowLeft' || key === 'A') tc = ec + 1;
+                    else if (e.key === 'ArrowRight' || key === 'D') tc = ec - 1;
+                    else if (key === 'Z') { undoPuzzle15(); return; }
+                    if (tr >= 0 && tr < size && tc >= 0 && tc < size && (tr !== er || tc !== ec)) {
+                        slideP15Tile(p15State.board[tr * size + tc], true, true);
+                    }
+                } else if (activeMode === 'rushhour' && key === 'Z') {
+                    undoRushHourMove();
+                }
+            }
+
+            // =========================================================================
+            // 8. ИНИЦИАЛИЗАЦИЯ СЦЕНЫ, ГЛАВНЫЙ ЦИКЛ И СОБЫТИЯ
+            // =========================================================================
+            function initScene() {
+                scene = new THREE.Scene();
+                camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 140);
+                renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                renderer.outputEncoding = THREE.sRGBEncoding;
+                ui.container.appendChild(renderer.domElement);
+
+                scene.add(new THREE.AmbientLight(0xffffff, 0.48));
+                scene.add(new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.55));
+                const keyLight = new THREE.DirectionalLight(0xfffaf0, 0.95);
+                keyLight.position.set(10, 15, 12);
+                scene.add(keyLight);
+                const fillLight = new THREE.DirectionalLight(0xbfdbfe, 0.48);
+                fillLight.position.set(-12, 6, -10);
+                scene.add(fillLight);
+
+                initCubeModule();
+                initRushHourModule();
+                initPuzzle15Module();
+                switchMode(activeMode);
+            }
+
+            function updateCamera(instant = false) {
+                const k = instant ? 1 : 0.13;
+                camState.theta += (camState.targetTheta - camState.theta) * k;
+                camState.phi += (camState.targetPhi - camState.phi) * k;
+                camState.radius += (camState.targetRadius - camState.radius) * k;
+
+                camera.position.x = camState.radius * Math.sin(camState.phi) * Math.sin(camState.theta);
+                camera.position.y = camState.radius * Math.cos(camState.phi);
+                camera.position.z = camState.radius * Math.sin(camState.phi) * Math.cos(camState.theta);
+                camera.lookAt(0, 0, 0);
+            }
+
+            function animate(now) {
+                requestAnimationFrame(animate);
+                updateCamera(false);
+
+                if (activeMode.startsWith('cube')) updateCubeAnimation(now);
+                else if (activeMode === 'rushhour') updateRushHourAnimation(now);
+                else if (activeMode === 'puzzle15') updateP15Animations(now);
+
+                if (timerRunning) {
+                    elapsedMs = now - timerStart;
+                    ui.timer.textContent = formatTime(elapsedMs);
+                }
+                renderer.render(scene, camera);
+            }
+
+            function bindEvents() {
+                window.addEventListener('resize', () => {
+                    camera.aspect = window.innerWidth / window.innerHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+
+                window.addEventListener('pointerdown', handlePointerDown);
+                window.addEventListener('pointermove', handlePointerMove);
+                window.addEventListener('pointerup', handlePointerUp);
+                window.addEventListener('pointercancel', handlePointerUp);
+                window.addEventListener('wheel', e => {
+                    camState.targetRadius = THREE.MathUtils.clamp(
+                        camState.targetRadius + e.deltaY * 0.005, camState.minRadius, camState.maxRadius
+                    );
+                }, { passive: true });
+                window.addEventListener('keydown', handleKeyDown);
+
+                // Навигация режимов
+                ui.modeTabs.forEach(tab => tab.addEventListener('click', () => switchMode(tab.dataset.mode)));
+
+                // Кнопки Кубика
+                ui.cubeScramble.addEventListener('click', scrambleCube);
+                ui.cubeUndo.addEventListener('click', undoCubeMove);
+                ui.cubeSolve.addEventListener('click', autoSolveCube);
+                ui.cubeReset.addEventListener('click', resetCube);
+
+                // Кнопки Час пик
+                ui.rhPrev.addEventListener('click', () => loadRushHourLevel(rhState.levelIdx - 1));
+                ui.rhNext.addEventListener('click', () => loadRushHourLevel(rhState.levelIdx + 1));
+                ui.rhUndo.addEventListener('click', undoRushHourMove);
+                ui.rhHint.addEventListener('click', executeRushHourHint);
+                ui.rhReset.addEventListener('click', () => loadRushHourLevel(rhState.levelIdx));
+
+                // Кнопки Пятнашек
+                ui.p15Tabs.forEach(tab => tab.addEventListener('click', () => {
+                    const sz = parseInt(tab.dataset.p15, 10);
+                    ui.p15Tabs.forEach(t => t.classList.toggle('active', t === tab));
+                    buildPuzzle15(sz);
+                    camState.targetRadius = sz === 3 ? 6.8 : 8.4;
+                }));
+                ui.p15Scramble.addEventListener('click', scramblePuzzle15);
+                ui.p15Undo.addEventListener('click', undoPuzzle15);
+                ui.p15Reset.addEventListener('click', () => buildPuzzle15(p15State.size));
+
+                // Звук и справка
+                ui.btnSound.addEventListener('click', () => {
+                    soundEnabled = !soundEnabled;
+                    ui.iconSoundOn.classList.toggle('hidden', !soundEnabled);
+                    ui.iconSoundOff.classList.toggle('hidden', soundEnabled);
+                    if (soundEnabled) playCubeClick(1.1);
+                });
+                ui.btnHelp.addEventListener('click', () => {
+                    ui.helpModal.classList.remove('hidden');
+                    ui.helpModal.classList.add('flex');
+                });
+                ui.helpClose.addEventListener('click', () => {
+                    ui.helpModal.classList.add('hidden');
+                    ui.helpModal.classList.remove('flex');
+                });
+                ui.helpModal.addEventListener('click', e => {
+                    if (e.target === ui.helpModal) {
+                        ui.helpModal.classList.add('hidden');
+                        ui.helpModal.classList.remove('flex');
+                    }
+                });
+
+                // Кнопки модального окна победы
+                ui.victoryAction.addEventListener('click', () => {
+                    hideVictory();
+                    if (activeMode.startsWith('cube')) scrambleCube();
+                    else if (activeMode === 'rushhour') loadRushHourLevel(rhState.levelIdx + 1);
+                    else if (activeMode === 'puzzle15') scramblePuzzle15();
+                });
+                ui.victoryClose.addEventListener('click', hideVictory);
+            }
+
+            window.onload = function () {
+                initScene();
+                bindEvents();
+                updateCamera(true);
+                requestAnimationFrame(animate);
+            };
+        })();
+    </script>
+</body>
+</html>
